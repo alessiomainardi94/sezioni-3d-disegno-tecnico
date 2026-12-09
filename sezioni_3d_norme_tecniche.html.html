@@ -1,0 +1,1210 @@
+<!DOCTYPE html>
+<html lang="it">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Sezioni 3D & Norme Tecniche — Laboratorio Disegno Tecnico (OpenCV Enhanced)</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=JetBrains+Mono:wght@400;600;700&display=swap" rel="stylesheet" />
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+  <!-- OpenCV.js per vera Computer Vision nel browser -->
+  <script async src="https://docs.opencv.org/4.8.0/opencv.js" onload="onOpenCvReady();" type="text/javascript"></script>
+  
+  <style>
+    :root {
+      --bg-app: #f1f5f9;
+      --bg-card: #ffffff;
+      --border-soft: #e2e8f0;
+      --ink-main: #0f172a;
+      --ink-muted: #475569;
+    }
+    * { box-sizing: border-box; }
+    body {
+      font-family: 'Inter', -apple-system, BlinkMacSystemFont, sans-serif;
+      background-color: var(--bg-app);
+      color: var(--ink-main);
+      margin: 0; padding: 0; overflow-x: hidden;
+    }
+    .mono { font-family: 'JetBrains Mono', monospace; }
+    .tab-btn.active {
+      background-color: #1d4ed8;
+      color: #ffffff;
+      box-shadow: 0 4px 12px rgba(29, 78, 216, 0.25);
+    }
+    #three-viewport {
+      width: 100%; height: 100%; min-height: 360px; display: block; cursor: grab; touch-action: none;
+    }
+    #three-viewport:active { cursor: grabbing; }
+    #section-canvas {
+      width: 100%; height: 100%; min-height: 410px; display: block; background: #ffffff; border-radius: 0.75rem;
+    }
+    .joy-base {
+      position: relative; width: 116px; height: 116px; border-radius: 9999px;
+      background: radial-gradient(circle at 35% 30%, #f8fafc, #e2e8f0);
+      border: 2px solid #cbd5e1;
+      box-shadow: inset 0 3px 8px rgba(15, 23, 42, 0.14), 0 4px 10px rgba(15, 23, 42, 0.08);
+      touch-action: none; user-select: none;
+    }
+    .joy-knob {
+      position: absolute; width: 44px; height: 44px; left: 50%; top: 50%; margin-left: -22px; margin-top: -22px;
+      border-radius: 9999px; background: linear-gradient(145deg, #2563eb, #1e40af);
+      border: 2px solid #93c5fd; box-shadow: 0 4px 10px rgba(30, 64, 175, 0.35);
+      transition: transform 0.03s linear; pointer-events: none;
+    }
+    .joy-knob.rot-knob {
+      background: linear-gradient(145deg, #0d9488, #115e59);
+      border-color: #5eead4; box-shadow: 0 4px 10px rgba(15, 118, 110, 0.35);
+    }
+    ::-webkit-scrollbar { width: 7px; height: 7px; }
+    ::-webkit-scrollbar-thumb { background: #cbd5e1; border-radius: 9999px; }
+    ::-webkit-scrollbar-track { background: transparent; }
+    .loading-overlay {
+      position: absolute; inset: 0; background: rgba(255,255,255,0.9); backdrop-filter: blur(4px);
+      display: flex; flex-direction: column; align-items: center; justify-content: center; z-index: 20;
+    }
+    .spinner {
+      width: 32px; height: 32px; border: 3px solid #e2e8f0; border-top-color: #2563eb;
+      border-radius: 50%; animation: spin 0.8s linear infinite;
+    }
+    @keyframes spin { to { transform: rotate(360deg); } }
+  </style>
+</head>
+<body class="min-h-screen flex flex-col">
+
+  <!-- Barra Superiore -->
+  <header class="bg-slate-900 text-white border-b border-slate-800 px-4 py-3 shadow-sm">
+    <div class="max-w-[1520px] mx-auto flex flex-wrap items-center justify-between gap-3">
+      <div class="flex items-center gap-3">
+        <div class="w-10 h-10 rounded-xl bg-blue-600 flex items-center justify-center font-extrabold text-lg shadow-inner">§</div>
+        <div>
+          <div class="flex items-center gap-2 flex-wrap">
+            <h1 class="text-base sm:text-lg font-bold tracking-tight">Sezioni 3D & Norme Tecniche</h1>
+            <span class="text-[11px] font-semibold uppercase tracking-wider px-2 py-0.5 rounded-full bg-blue-500/20 text-blue-200 border border-blue-400/30">Classe 3ª • Istituto Tecnico</span>
+            <span id="opencv-status" class="text-[11px] font-semibold uppercase tracking-wider px-2 py-0.5 rounded-full bg-amber-500/20 text-amber-200 border border-amber-400/30 flex items-center gap-1">
+              <span class="w-2 h-2 rounded-full bg-amber-400 animate-pulse"></span> Caricamento CV...
+            </span>
+          </div>
+          <p class="text-xs text-slate-300">Analisi viste 2D (OpenCV) → Ricostruzione solida 3D parametrica → Controllo piano con Joypad → Sezione 2D UNI EN ISO 128</p>
+        </div>
+      </div>
+      <div class="flex items-center gap-2 flex-wrap">
+        <span id="solid-status-badge" class="px-3 py-1.5 rounded-xl text-xs font-bold bg-amber-500/20 text-amber-200 border border-amber-400/30">
+          Solido 3D: in attesa di disegno 2D
+        </span>
+      </div>
+    </div>
+  </header>
+
+  <!-- Navigazione -->
+  <nav class="bg-white border-b border-slate-200 px-4 py-2.5 sticky top-0 z-30 shadow-2xs">
+    <div class="max-w-[1520px] mx-auto flex flex-wrap items-center justify-between gap-2">
+      <div class="flex items-center gap-2 flex-wrap" role="tablist">
+        <button id="tab-btn-1" data-tab="tab-1" role="tab" aria-selected="true" class="tab-btn active px-4 py-2 rounded-xl text-xs sm:text-sm font-bold bg-slate-100 text-slate-700 hover:bg-slate-200 transition cursor-pointer">1. Disegno 2D → 3D</button>
+        <button id="tab-btn-2" data-tab="tab-2" role="tab" aria-selected="false" class="tab-btn px-4 py-2 rounded-xl text-xs sm:text-sm font-bold bg-slate-100 text-slate-700 hover:bg-slate-200 transition cursor-pointer">2. Solido 3D & Piano</button>
+        <button id="tab-btn-3" data-tab="tab-3" role="tab" aria-selected="false" class="tab-btn px-4 py-2 rounded-xl text-xs sm:text-sm font-bold bg-slate-100 text-slate-700 hover:bg-slate-200 transition cursor-pointer">3. Sezione 2D Normalizzata</button>
+      </div>
+    </div>
+  </nav>
+
+  <!-- Toast -->
+  <div id="toast-box" class="hidden fixed bottom-5 right-5 z-50 max-w-sm bg-slate-900 text-white text-xs font-medium px-4 py-3 rounded-2xl shadow-xl border border-slate-700 flex items-center gap-2.5">
+    <span id="toast-icon" class="text-base">ℹ️</span>
+    <span id="toast-message"></span>
+  </div>
+
+  <main class="flex-1 max-w-[1520px] w-full mx-auto p-3 sm:p-5">
+
+    <!-- SCHEDA 1 -->
+    <section id="tab-1" role="tabpanel" class="tab-panel space-y-4">
+      <div class="grid grid-cols-1 lg:grid-cols-12 gap-4 items-start">
+        <div class="lg:col-span-5 bg-white rounded-2xl border border-slate-200 shadow-sm p-4 sm:p-5 space-y-4">
+          <div>
+            <h2 class="text-base font-extrabold text-slate-900 flex items-center gap-2"><span>📐</span><span>Carica Disegno 2D</span></h2>
+            <p class="text-xs text-slate-600 mt-1">Carica un'immagine (PNG, JPG). Il motore <strong>OpenCV</strong> rileverà automaticamente contorni delle viste e fori (cerchi) per ricostruire il solido 3D.</p>
+          </div>
+
+          <div id="dropzone-2d" class="border-2 border-dashed border-blue-300 hover:border-blue-600 rounded-2xl p-5 text-center bg-blue-50/40 hover:bg-blue-50/80 transition cursor-pointer relative">
+            <div id="analysis-loader" class="hidden loading-overlay rounded-2xl">
+              <div class="spinner mb-2"></div>
+              <span class="text-xs font-bold text-slate-700">Analisi OpenCV in corso...</span>
+            </div>
+            <input id="input-2d-file" type="file" accept="image/png,image/jpeg,image/webp" class="hidden" />
+            <div class="text-3xl mb-1.5">📂</div>
+            <p class="text-xs sm:text-sm font-bold text-slate-900">Clicca qui o trascina l'immagine del disegno 2D</p>
+            <p class="text-[11px] text-slate-500 mt-1">Supporta viste ortogonali con fori e profili chiari.</p>
+          </div>
+
+          <div id="extracted-params-box" class="border border-slate-200 rounded-2xl p-3.5 bg-slate-50 space-y-3 opacity-50 pointer-events-none transition-opacity">
+            <div class="flex items-center justify-between">
+              <span class="text-xs font-extrabold text-slate-800">Parametri Rilevati (CV)</span>
+              <span id="detected-arch-badge" class="mono text-[11px] font-bold px-2 py-0.5 rounded-md bg-slate-200 text-slate-700">In attesa</span>
+            </div>
+            <div class="grid grid-cols-2 gap-2.5 text-xs">
+              <label class="bg-white p-2 rounded-xl border border-slate-200 flex flex-col gap-1">
+                <span class="text-[11px] font-semibold text-slate-600">Architettura Stimata</span>
+                <select id="param-arch" class="rounded-lg border border-slate-300 px-2 py-1 text-xs font-bold bg-slate-50">
+                  <option value="flange">Flangia / Base + Canotto</option>
+                  <option value="shaft">Albero / Perno con Anelli</option>
+                  <option value="bushing">Bussola a Gradini</option>
+                </select>
+              </label>
+              <label class="bg-white p-2 rounded-xl border border-slate-200 flex flex-col gap-1">
+                <span class="text-[11px] font-semibold text-slate-600">Lettera Sezione</span>
+                <select id="param-letter" class="rounded-lg border border-slate-300 px-2 py-1 text-xs font-bold bg-slate-50">
+                  <option value="A">A - A</option><option value="B">B - B</option><option value="C">C - C</option>
+                </select>
+              </label>
+              <label class="bg-white p-2 rounded-xl border border-slate-200 flex flex-col gap-1">
+                <span class="text-[11px] font-semibold text-slate-600">Ingombro X: <strong id="lbl-dim-x" class="mono text-blue-700">72</strong> mm</span>
+                <input id="inp-dim-x" type="range" min="32" max="120" value="72" class="accent-blue-600 cursor-pointer" />
+              </label>
+              <label class="bg-white p-2 rounded-xl border border-slate-200 flex flex-col gap-1">
+                <span class="text-[11px] font-semibold text-slate-600">Altezza Y: <strong id="lbl-dim-y" class="mono text-blue-700">46</strong> mm</span>
+                <input id="inp-dim-y" type="range" min="24" max="120" value="46" class="accent-blue-600 cursor-pointer" />
+              </label>
+              <label class="bg-white p-2 rounded-xl border border-slate-200 flex flex-col gap-1">
+                <span class="text-[11px] font-semibold text-slate-600">Ø Foro Principale: <strong id="lbl-hole-d" class="mono text-blue-700">22</strong> mm</span>
+                <input id="inp-hole-d" type="range" min="4" max="60" value="22" class="accent-blue-600 cursor-pointer" />
+              </label>
+              <label class="bg-white p-2 rounded-xl border border-slate-200 flex flex-col gap-1">
+                <span class="text-[11px] font-semibold text-slate-600">N. Fori/Feature: <strong id="lbl-feat-count" class="mono text-blue-700">1</strong></span>
+                <input id="inp-feat-count" type="range" min="0" max="6" step="1" value="1" class="accent-blue-600 cursor-pointer" />
+              </label>
+            </div>
+          </div>
+
+          <div class="flex items-center gap-2 pt-1">
+            <button id="btn-update-solid-3d" type="button" class="flex-1 py-3 px-4 rounded-xl bg-blue-600 hover:bg-blue-500 disabled:bg-slate-300 disabled:text-slate-500 text-white text-sm font-extrabold shadow-md transition cursor-pointer flex items-center justify-center gap-2" disabled>
+              <span>🧊</span><span>Aggiorna Solido 3D</span>
+            </button>
+            <button id="btn-clear-2d" type="button" class="py-3 px-3.5 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-700 text-xs font-bold transition cursor-pointer">Svuota</button>
+          </div>
+        </div>
+
+        <div class="lg:col-span-7 bg-white rounded-2xl border border-slate-200 shadow-sm p-4 sm:p-5 space-y-4">
+          <div class="flex flex-wrap items-center justify-between gap-2">
+            <div>
+              <h3 class="text-base font-extrabold text-slate-900">Analisi Computer Vision (OpenCV)</h3>
+              <p class="text-xs text-slate-500">Segmentazione reale delle viste, rilevamento cerchi (Hough) e contorni.</p>
+            </div>
+            <span id="views-count-badge" class="mono text-xs font-bold px-2.5 py-1 rounded-lg bg-slate-100 text-slate-700">0 viste rilevate</span>
+          </div>
+
+          <div id="empty-2d-placeholder" class="h-72 rounded-2xl border border-dashed border-slate-300 bg-slate-50 flex flex-col items-center justify-center text-center p-6">
+            <div class="text-4xl mb-2 opacity-60">🖼️</div>
+            <p class="text-sm font-bold text-slate-700">Nessun disegno 2D caricato</p>
+            <p class="text-xs text-slate-500 max-w-md mt-1">Carica un'immagine per avviare l'analisi OpenCV.</p>
+          </div>
+
+          <div id="analyzed-2d-wrap" class="hidden space-y-3">
+            <div class="border border-slate-200 rounded-2xl overflow-hidden bg-slate-950 flex items-center justify-center p-2">
+              <canvas id="vision-overlay-canvas" class="max-w-full max-h-[360px] object-contain rounded-lg"></canvas>
+            </div>
+            <div class="grid grid-cols-1 sm:grid-cols-3 gap-2.5 text-xs">
+              <div class="p-3 rounded-xl bg-blue-50/70 border border-blue-200">
+                <div class="text-[10px] font-bold uppercase text-blue-700">Viste Segmentate</div>
+                <div id="summary-views-list" class="font-bold text-slate-900 mt-0.5">—</div>
+              </div>
+              <div class="p-3 rounded-xl bg-teal-50/70 border border-teal-200">
+                <div class="text-[10px] font-bold uppercase text-teal-700">Fori Rilevati (Hough)</div>
+                <div id="summary-holes-info" class="font-bold text-slate-900 mt-0.5">—</div>
+              </div>
+              <div class="p-3 rounded-xl bg-slate-100 border border-slate-200">
+                <div class="text-[10px] font-bold uppercase text-slate-700">Risoluzione Analisi</div>
+                <div id="summary-profile-info" class="font-bold text-slate-900 mt-0.5">—</div>
+              </div>
+            </div>
+            <p id="vision-explanation-text" class="text-xs text-slate-600 bg-slate-50 p-3 rounded-xl border border-slate-200 leading-relaxed"></p>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- SCHEDA 2 -->
+    <section id="tab-2" role="tabpanel" class="tab-panel hidden space-y-4">
+      <div class="grid grid-cols-1 lg:grid-cols-12 gap-4 items-start">
+        <div class="lg:col-span-7 bg-white rounded-2xl border border-slate-200 shadow-sm overflow-hidden">
+          <div class="px-4 py-3 border-b border-slate-100 flex flex-wrap items-center justify-between gap-2 bg-slate-50/70">
+            <div class="flex items-center gap-2">
+              <span class="text-sm font-extrabold text-slate-900">🧊 Modello 3D & Piano</span>
+              <span id="tab2-section-pill" class="mono text-xs font-bold px-2 py-0.5 rounded-md bg-blue-600 text-white">PIANO A-A</span>
+            </div>
+            <div class="flex items-center gap-1 bg-slate-200/80 p-1 rounded-xl text-[11px] font-semibold">
+              <button data-viewmode="cut" class="viewmode-btn px-2.5 py-1 rounded-lg bg-white text-slate-900 shadow-sm transition cursor-pointer">Sezionato</button>
+              <button data-viewmode="half" class="viewmode-btn px-2.5 py-1 rounded-lg text-slate-600 hover:text-slate-900 transition cursor-pointer">Semi-sezione</button>
+              <button data-viewmode="full" class="viewmode-btn px-2.5 py-1 rounded-lg text-slate-600 hover:text-slate-900 transition cursor-pointer">Solido Intero</button>
+            </div>
+          </div>
+          <div class="relative w-full h-[390px] sm:h-[450px] bg-gradient-to-b from-slate-100 to-slate-200">
+            <canvas id="three-viewport"></canvas>
+            <div id="empty-3d-overlay" class="absolute inset-0 bg-slate-100/95 backdrop-blur-xs flex flex-col items-center justify-center text-center p-6 z-10">
+              <div class="w-14 h-14 rounded-2xl bg-slate-200 text-slate-500 flex items-center justify-center text-2xl mb-3">🧊</div>
+              <p class="text-sm font-extrabold text-slate-800">Schermata 3D vuota</p>
+              <p class="text-xs text-slate-600 max-w-md mt-1">Vai alla scheda 1, carica un disegno e clicca "Aggiorna Solido 3D".</p>
+              <button id="btn-go-tab1-from-3d" type="button" class="mt-4 px-4 py-2 rounded-xl bg-blue-600 hover:bg-blue-500 text-white text-xs font-bold shadow cursor-pointer">Vai a Carica Disegno 2D →</button>
+            </div>
+            <div class="absolute top-3 left-3 bg-white/90 backdrop-blur-xs border border-slate-200 rounded-xl px-3 py-1.5 text-[11px] mono text-slate-700 shadow-sm pointer-events-none z-10">
+              <div>POS: X=<span id="hud-pos-x" class="font-bold text-blue-700">0.0</span> Y=<span id="hud-pos-y" class="font-bold text-blue-700">0.0</span> Z=<span id="hud-pos-z" class="font-bold text-blue-700">0.0</span></div>
+              <div>ROT: YAW=<span id="hud-rot-yaw" class="font-bold text-teal-700">0°</span> PITCH=<span id="hud-rot-pitch" class="font-bold text-teal-700">0°</span> ROLL=<span id="hud-rot-roll" class="font-bold text-teal-700">0°</span></div>
+            </div>
+            <div class="absolute bottom-3 left-3 right-3 flex flex-wrap items-center justify-between gap-2 pointer-events-none z-10">
+              <div class="flex items-center gap-1.5 pointer-events-auto">
+                <button id="btn-align-front" type="button" class="px-2.5 py-1.5 rounded-xl bg-white/95 hover:bg-white border border-slate-300 text-[11px] font-bold text-slate-800 shadow-sm transition cursor-pointer">Piano Frontale (Z)</button>
+                <button id="btn-align-side" type="button" class="px-2.5 py-1.5 rounded-xl bg-white/95 hover:bg-white border border-slate-300 text-[11px] font-bold text-slate-800 shadow-sm transition cursor-pointer">Piano Trasversale (X)</button>
+                <button id="btn-flip-normal" type="button" class="px-2.5 py-1.5 rounded-xl bg-white/95 hover:bg-white border border-slate-300 text-[11px] font-bold text-blue-800 shadow-sm transition cursor-pointer">⇄ Inverti Verso</button>
+              </div>
+              <button id="btn-reset-plane" type="button" class="pointer-events-auto px-2.5 py-1.5 rounded-xl bg-slate-900/90 hover:bg-slate-900 text-white text-[11px] font-bold shadow-sm transition cursor-pointer">↺ Reset Piano</button>
+            </div>
+          </div>
+        </div>
+
+        <div class="lg:col-span-5 bg-white rounded-2xl border border-slate-200 shadow-sm p-4 sm:p-5 space-y-4">
+          <div>
+            <h2 class="text-base font-extrabold text-slate-900 flex items-center gap-2"><span>🎮</span><span>Joypad & Valori del Piano</span></h2>
+            <p class="text-xs text-slate-500 mt-0.5">Trascina i joypad virtuali o usa WASD/Frecce per muovere il piano di sezione.</p>
+          </div>
+          <div class="grid grid-cols-2 gap-3 items-center justify-items-center bg-slate-50 rounded-2xl p-3.5 border border-slate-200/80">
+            <div class="flex flex-col items-center gap-1.5">
+              <span class="text-[11px] font-extrabold text-blue-800">TRASLAZIONE</span>
+              <div id="stick-translate" class="joy-base"><div id="knob-translate" class="joy-knob"></div></div>
+              <div class="flex items-center gap-1 mt-1">
+                <button id="btn-step-back" class="px-2 py-1 rounded-lg bg-white hover:bg-blue-50 border border-slate-300 text-[11px] font-bold text-slate-700 cursor-pointer">← -5</button>
+                <button id="btn-step-fwd" class="px-2 py-1 rounded-lg bg-white hover:bg-blue-50 border border-slate-300 text-[11px] font-bold text-slate-700 cursor-pointer">+5 →</button>
+              </div>
+            </div>
+            <div class="flex flex-col items-center gap-1.5">
+              <span class="text-[11px] font-extrabold text-teal-800">ROTAZIONE</span>
+              <div id="stick-rotate" class="joy-base"><div id="knob-rotate" class="joy-knob rot-knob"></div></div>
+              <div class="flex items-center gap-1 mt-1">
+                <button id="btn-roll-left" class="px-2 py-1 rounded-lg bg-white hover:bg-teal-50 border border-slate-300 text-[11px] font-bold text-slate-700 cursor-pointer">↶ -15°</button>
+                <button id="btn-roll-right" class="px-2 py-1 rounded-lg bg-white hover:bg-teal-50 border border-slate-300 text-[11px] font-bold text-slate-700 cursor-pointer">↷ +15°</button>
+              </div>
+            </div>
+          </div>
+          <div class="border border-slate-200 rounded-2xl p-3.5 bg-slate-50/60 space-y-3">
+            <div class="flex items-center justify-between"><span class="text-xs font-extrabold text-slate-800">Inserimento Manuale</span><span class="text-[10px] font-semibold text-slate-500">Aggiornamento immediato</span></div>
+            <div>
+              <div class="text-[11px] font-bold text-blue-800 mb-1.5">Traslazione</div>
+              <div class="grid grid-cols-3 gap-2">
+                <label class="bg-white p-2 rounded-xl border border-slate-200 text-xs"><span class="block text-[10px] font-bold text-slate-500 mono">POS X</span><input id="num-pos-x" type="number" step="0.5" value="0.0" class="w-full mt-0.5 px-1.5 py-1 rounded border border-slate-300 mono text-xs font-bold text-slate-900" /></label>
+                <label class="bg-white p-2 rounded-xl border border-slate-200 text-xs"><span class="block text-[10px] font-bold text-slate-500 mono">POS Y</span><input id="num-pos-y" type="number" step="0.5" value="0.0" class="w-full mt-0.5 px-1.5 py-1 rounded border border-slate-300 mono text-xs font-bold text-slate-900" /></label>
+                <label class="bg-white p-2 rounded-xl border border-slate-200 text-xs"><span class="block text-[10px] font-bold text-slate-500 mono">POS Z</span><input id="num-pos-z" type="number" step="0.5" value="0.0" class="w-full mt-0.5 px-1.5 py-1 rounded border border-slate-300 mono text-xs font-bold text-slate-900" /></label>
+              </div>
+            </div>
+            <div>
+              <div class="text-[11px] font-bold text-teal-800 mb-1.5">Rotazione (°)</div>
+              <div class="grid grid-cols-3 gap-2">
+                <label class="bg-white p-2 rounded-xl border border-slate-200 text-xs"><span class="block text-[10px] font-bold text-slate-500 mono">YAW</span><input id="num-rot-yaw" type="number" step="1" value="0" class="w-full mt-0.5 px-1.5 py-1 rounded border border-slate-300 mono text-xs font-bold text-slate-900" /></label>
+                <label class="bg-white p-2 rounded-xl border border-slate-200 text-xs"><span class="block text-[10px] font-bold text-slate-500 mono">PITCH</span><input id="num-rot-pitch" type="number" step="1" value="0" class="w-full mt-0.5 px-1.5 py-1 rounded border border-slate-300 mono text-xs font-bold text-slate-900" /></label>
+                <label class="bg-white p-2 rounded-xl border border-slate-200 text-xs"><span class="block text-[10px] font-bold text-slate-500 mono">ROLL</span><input id="num-rot-roll" type="number" step="1" value="0" class="w-full mt-0.5 px-1.5 py-1 rounded border border-slate-300 mono text-xs font-bold text-slate-900" /></label>
+              </div>
+            </div>
+          </div>
+          <div class="flex items-center justify-between gap-2 pt-1">
+            <span class="text-[11px] text-slate-500">Tastiera: <span class="mono font-semibold">WASD/Frecce</span> trasla • <span class="mono font-semibold">Q/E/Z/X</span> ruota • <span class="mono font-semibold">R</span> reset</span>
+            <button id="btn-go-tab3-from-2" class="px-3.5 py-2 rounded-xl bg-teal-700 hover:bg-teal-600 text-white text-xs font-bold shadow cursor-pointer shrink-0">Vedi Sezione 2D →</button>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- SCHEDA 3 -->
+    <section id="tab-3" role="tabpanel" class="tab-panel hidden space-y-4">
+      <div class="grid grid-cols-1 lg:grid-cols-12 gap-4 items-start">
+        <div class="lg:col-span-8 bg-white rounded-2xl border border-slate-200 shadow-sm p-4 sm:p-5 space-y-3">
+          <div class="flex flex-wrap items-center justify-between gap-2">
+            <div>
+              <h2 class="text-base font-extrabold text-slate-900 flex items-center gap-2"><span>📏</span><span>Rappresentazione in Sezione 2D Normalizzata</span></h2>
+              <p class="text-xs text-slate-500">Sezione generata dall'intersezione del piano con il solido 3D (tratteggio continuo a 45°, fori liberi, UNI EN ISO 128).</p>
+            </div>
+            <span id="section-heading-badge" class="mono text-xs font-extrabold px-3 py-1 rounded-lg bg-slate-900 text-white">SEZIONE A-A</span>
+          </div>
+          <div class="flex flex-wrap items-center gap-2 text-xs">
+            <label class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-slate-100 hover:bg-slate-200/70 cursor-pointer font-semibold text-slate-700">
+              <input id="opt-show-trace" type="checkbox" checked class="accent-blue-600 rounded cursor-pointer" /><span>Traccia piano & frecce</span>
+            </label>
+            <label class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-slate-100 hover:bg-slate-200/70 cursor-pointer font-semibold text-slate-700">
+              <input id="opt-show-axes" type="checkbox" checked class="accent-blue-600 rounded cursor-pointer" /><span>Assi di simmetria</span>
+            </label>
+            <label class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-slate-100 hover:bg-slate-200/70 cursor-pointer font-semibold text-slate-700">
+              <input id="opt-show-unsectioned" type="checkbox" checked class="accent-blue-600 rounded cursor-pointer" /><span>Parti in vista dietro il piano</span>
+            </label>
+          </div>
+          <div class="relative border border-slate-300 rounded-2xl overflow-hidden bg-white">
+            <canvas id="section-canvas"></canvas>
+            <div id="empty-section-overlay" class="absolute inset-0 bg-white/95 flex flex-col items-center justify-center text-center p-6 z-10">
+              <div class="text-3xl mb-2 opacity-60">📏</div>
+              <p class="text-sm font-extrabold text-slate-800">Nessuna sezione 2D disponibile</p>
+              <p class="text-xs text-slate-600 max-w-md mt-1">Genera prima il solido 3D dalla scheda 1.</p>
+            </div>
+          </div>
+        </div>
+        <div class="lg:col-span-4 space-y-4">
+          <div id="norm-feedback-card" class="bg-white rounded-2xl border border-slate-200 shadow-sm p-4 space-y-2">
+            <div class="flex items-center gap-2">
+              <span id="norm-feedback-icon" class="text-lg">⏳</span>
+              <h3 id="norm-feedback-title" class="text-sm font-extrabold text-slate-900">In attesa del solido 3D</h3>
+            </div>
+            <p id="norm-feedback-text" class="text-xs text-slate-600 leading-relaxed">Una volta generato il solido 3D, qui troverai l'analisi della sezione rispetto alle norme.</p>
+            <div id="norm-stats-line" class="mono text-[11px] text-slate-500 pt-1"></div>
+          </div>
+          <div class="bg-white rounded-2xl border border-slate-200 shadow-sm p-4 space-y-3">
+            <div class="flex items-center justify-between">
+              <span class="text-xs font-extrabold text-slate-900">Controllo Norme UNI EN ISO 128</span>
+              <span id="audit-status-pill" class="mono text-[10px] font-bold px-2 py-0.5 rounded-full bg-slate-200 text-slate-700">IN ATTESA</span>
+            </div>
+            <ul class="space-y-1.5 text-xs text-slate-600 leading-snug">
+              <li><strong>Tratteggio continuo a 45°:</strong> linea continua parallela sullo stesso pezzo omogeneo.</li>
+              <li><strong>Fori non tratteggiati:</strong> fori passanti e cavità restano liberi da campitura.</li>
+              <li><strong>Parti in vista:</strong> gli elementi dietro il piano non tagliati si disegnano in vista con tratto sottile.</li>
+            </ul>
+            <label class="flex items-center justify-between gap-2 p-2.5 rounded-xl bg-rose-50 border border-rose-200 cursor-pointer">
+              <div>
+                <span class="text-xs font-bold text-rose-900 block">Simula errore "NO" (fori tratteggiati)</span>
+                <span class="text-[10px] text-rose-700 block">Mostra cosa succede se si sbaglia</span>
+              </div>
+              <input id="toggle-wrong-norm" type="checkbox" class="w-4 h-4 accent-rose-600 rounded cursor-pointer" />
+            </label>
+          </div>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <script>
+    // --- STATO APPLICAZIONE ---
+    const AppState = {
+      activeTab: 'tab-1',
+      hasUploaded2D: false,
+      solidGenerated: false,
+      cvReady: false,
+      imageUrl: null,
+      imageName: '',
+      analysis: { views: [], holes: [], arch: 'flange', symmetryScore: 75, explanation: '' },
+      params: { arch: 'flange', letter: 'A', dimX: 72, dimY: 46, holeD: 22, featCount: 1 },
+      viewMode: 'cut',
+      wrongNormSim: false,
+      showTrace: true,
+      showAxes: true,
+      showUnsectioned: true,
+      plane: { pos: new THREE.Vector3(0, 0, 0), yaw: 0, pitch: 0, roll: 0 },
+      virtualJoy: { tx: 0, ty: 0, rx: 0, ry: 0 },
+      keys: new Set()
+    };
+
+    function onOpenCvReady() {
+      AppState.cvReady = true;
+      const badge = document.getElementById('opencv-status');
+      badge.className = 'text-[11px] font-semibold uppercase tracking-wider px-2 py-0.5 rounded-full bg-emerald-500/20 text-emerald-200 border border-emerald-400/30 flex items-center gap-1';
+      badge.innerHTML = '<span class="w-2 h-2 rounded-full bg-emerald-400"></span> OpenCV Pronto';
+      console.log('OpenCV.js caricato con successo.');
+    }
+
+    let toastTimer = null;
+    function showToast(message, icon = 'ℹ️') {
+      const box = document.getElementById('toast-box');
+      document.getElementById('toast-message').textContent = message;
+      document.getElementById('toast-icon').textContent = icon;
+      box.classList.remove('hidden');
+      clearTimeout(toastTimer);
+      toastTimer = setTimeout(() => box.classList.add('hidden'), 3500);
+    }
+
+    function switchTab(tabId) {
+      AppState.activeTab = tabId;
+      document.querySelectorAll('.tab-panel').forEach((panel) => panel.classList.toggle('hidden', panel.id !== tabId));
+      document.querySelectorAll('.tab-btn').forEach((btn) => {
+        const isActive = btn.dataset.tab === tabId;
+        btn.classList.toggle('active', isActive);
+        btn.setAttribute('aria-selected', String(isActive));
+      });
+      setTimeout(() => {
+        handleResize();
+        if (tabId === 'tab-1' && AppState.hasUploaded2D) renderVisionOverlay();
+        if (tabId === 'tab-2' && AppState.solidGenerated) {
+          rebuild3DSolidMesh(buildReconstructedSolidSpec());
+          syncSectionPlaneTransform();
+        }
+        if (tabId === 'tab-3' && AppState.solidGenerated) refreshSection2D();
+      }, 30);
+    }
+
+    // --- VERA ANALISI COMPUTER VISION CON OPENCV ---
+    function analyze2DDrawingImage(imgElement, fileName) {
+      if (!AppState.cvReady) {
+        showToast('OpenCV non è ancora pronto. Attendi qualche secondo e riprova.', '⚠️');
+        return null;
+      }
+
+      const maxDim = 600;
+      const scale = Math.min(1, maxDim / Math.max(imgElement.naturalWidth || 400, imgElement.naturalHeight || 300));
+      const w = Math.max(100, Math.round((imgElement.naturalWidth || 400) * scale));
+      const h = Math.max(100, Math.round((imgElement.naturalHeight || 300) * scale));
+
+      const canvas = document.createElement('canvas');
+      canvas.width = w; canvas.height = h;
+      const ctx = canvas.getContext('2d');
+      ctx.drawImage(imgElement, 0, 0, w, h);
+
+      try {
+        let src = cv.imread(canvas);
+        let gray = new cv.Mat();
+        cv.cvtColor(src, gray, cv.COLOR_RGBA2GRAY, 0);
+        
+        // Sfocatura per ridurre il rumore del disegno
+        let blurred = new cv.Mat();
+        cv.GaussianBlur(gray, blurred, new cv.Size(5, 5), 0);
+        
+        // Rilevamento bordi Canny
+        let edges = new cv.Mat();
+        cv.Canny(blurred, edges, 50, 150);
+
+        // 1. Rilevamento Fori (Hough Circles)
+        let circles = new cv.Mat();
+        // Parametri ottimizzati per disegni tecnici: linee nere su sfondo chiaro
+        cv.HoughCircles(blurred, circles, cv.HOUGH_GRADIENT, 1, 30, 100, 25, 5, 150);
+        
+        const detectedHoles = [];
+        for (let i = 0; i < circles.cols; i++) {
+          const x = circles.data32F[i * 3];
+          const y = circles.data32F[i * 3 + 1];
+          const r = circles.data32F[i * 3 + 2];
+          // Filtra cerchi troppo piccoli o troppo grandi (rumore o bordi esterni)
+          if (r > 8 && r < Math.min(w, h) * 0.4) {
+            detectedHoles.push({ x, y, r, areaPx: Math.PI * r * r });
+          }
+        }
+
+        // 2. Rilevamento Viste (Contorni)
+        let contours = new cv.MatVector();
+        let hierarchy = new cv.Mat();
+        cv.findContours(edges, contours, hierarchy, cv.RETR_EXTERNAL, cv.CHAIN_APPROX_SIMPLE);
+
+        const views = [];
+        const viewNames = ['Vista Frontale', 'Vista Superiore', 'Vista Laterale', 'Dettaglio'];
+        for (let i = 0; i < contours.size(); i++) {
+          let cnt = contours.get(i);
+          let rect = cv.boundingRect(cnt);
+          // Filtra contorni significativi (almeno il 5% dell'immagine)
+          if (rect.width > w * 0.15 && rect.height > h * 0.15 && rect.width < w * 0.9 && rect.height < h * 0.9) {
+            views.push({
+              label: viewNames[views.length] || `Vista ${views.length + 1}`,
+              x: rect.x, y: rect.y, w: rect.width, h: rect.height,
+              ratio: rect.width / Math.max(1, rect.height)
+            });
+          }
+          cnt.delete();
+        }
+
+        // Pulizia memoria OpenCV
+        src.delete(); gray.delete(); blurred.delete(); edges.delete(); 
+        circles.delete(); contours.delete(); hierarchy.delete();
+
+        // 3. Inferenza Architettura
+        let inferredArch = 'flange';
+        const nameLower = (fileName || '').toLowerCase();
+        const maxAspect = views.length > 0 ? Math.max(...views.map(v => v.ratio)) : 1;
+        
+        if (nameLower.includes('albero') || nameLower.includes('shaft') || maxAspect > 2.5) inferredArch = 'shaft';
+        else if (nameLower.includes('bussola') || nameLower.includes('bushing') || (views.length > 0 && views[0].ratio < 0.8 && detectedHoles.length >= 1)) inferredArch = 'bushing';
+        else if (detectedHoles.length >= 2 || nameLower.includes('flangia')) inferredArch = 'flange';
+
+        // 4. Calcolo Parametri Normalizzati
+        const mainView = views.reduce((best, cur) => ((cur.w * cur.h) > ((best?.w || 0) * (best?.h || 0)) ? cur : best), views[0] || {w: w/2, h: h/2});
+        const normW = Math.round(THREE.MathUtils.clamp((mainView.w / w) * 120, 40, 110));
+        const normH = Math.round(THREE.MathUtils.clamp((mainView.h / h) * 120, 30, 100));
+        
+        const mainHole = detectedHoles.reduce((best, cur) => (cur.areaPx > (best?.areaPx || 0) ? cur : best), null);
+        const normHoleD = mainHole ? Math.round(THREE.MathUtils.clamp(mainHole.r * 2.5, 8, 50)) : 20;
+        const normFeat = Math.max(1, detectedHoles.length);
+
+        return {
+          canvasW: w, canvasH: h, views, holes: detectedHoles, arch: inferredArch, symmetryScore: 85,
+          params: { arch: inferredArch, dimX: normW, dimY: normH, holeD: normHoleD, featCount: normFeat },
+          explanation: `Analisi OpenCV completata: rilevate ${views.length} aree di vista principali e ${detectedHoles.length} fori/cerchi validi tramite trasformata di Hough. Architettura stimata: "${inferredArch === 'shaft' ? 'Albero' : inferredArch === 'bushing' ? 'Bussola' : 'Flangia'}". Verifica e aggiusta i parametri prima di generare il 3D.`
+        };
+
+      } catch (e) {
+        console.error("Errore OpenCV:", e);
+        showToast("Errore nell'analisi OpenCV. Prova con un'immagine più nitida.", '❌');
+        return null;
+      }
+    }
+
+    function renderVisionOverlay() {
+      const canvas = document.getElementById('vision-overlay-canvas');
+      if (!canvas || !AppState.imageUrl) return;
+      const img = new Image();
+      img.onload = () => {
+        const w = AppState.analysis.canvasW || img.naturalWidth;
+        const h = AppState.analysis.canvasH || img.naturalHeight;
+        canvas.width = w; canvas.height = h;
+        const ctx = canvas.getContext('2d');
+        ctx.drawImage(img, 0, 0, w, h);
+
+        // Disegna bounding box delle viste
+        ctx.lineWidth = 2;
+        ctx.font = 'bold 11px "JetBrains Mono", monospace';
+        AppState.analysis.views.forEach((v, idx) => {
+          const colors = ['#2563eb', '#0d9488', '#d97706', '#7c3aed'];
+          const col = colors[idx % colors.length];
+          ctx.strokeStyle = col; ctx.fillStyle = col;
+          ctx.strokeRect(v.x, v.y, v.w, v.h);
+          ctx.fillRect(v.x, Math.max(0, v.y - 16), 80, 16);
+          ctx.fillStyle = '#ffffff';
+          ctx.fillText(v.label, v.x + 4, Math.max(12, v.y - 4));
+        });
+
+        // Disegna cerchi rilevati (Fori)
+        for (const hole of AppState.analysis.holes) {
+          ctx.save();
+          ctx.strokeStyle = '#dc2626'; ctx.fillStyle = 'rgba(220, 38, 38, 0.15)';
+          ctx.lineWidth = 2;
+          ctx.beginPath(); ctx.arc(hole.x, hole.y, hole.r, 0, Math.PI * 2);
+          ctx.fill(); ctx.stroke();
+          ctx.restore();
+        }
+      };
+      img.src = AppState.imageUrl;
+    }
+
+    function handle2DImageLoaded(fileName, dataUrl) {
+      document.getElementById('analysis-loader').classList.remove('hidden');
+      
+      // Piccolo timeout per permettere al UI di mostrare il loader
+      setTimeout(() => {
+        const img = new Image();
+        img.onload = () => {
+          const result = analyze2DDrawingImage(img, fileName);
+          document.getElementById('analysis-loader').classList.add('hidden');
+          
+          if (!result) return;
+
+          AppState.hasUploaded2D = true;
+          AppState.imageUrl = dataUrl;
+          AppState.imageName = fileName;
+          AppState.analysis = result;
+          AppState.params = { ...AppState.params, ...result.params };
+
+          // Aggiorna UI
+          document.getElementById('param-arch').value = AppState.params.arch;
+          document.getElementById('inp-dim-x').value = String(AppState.params.dimX);
+          document.getElementById('inp-dim-y').value = String(AppState.params.dimY);
+          document.getElementById('inp-hole-d').value = String(AppState.params.holeD);
+          document.getElementById('inp-feat-count').value = String(AppState.params.featCount);
+
+          ['lbl-dim-x', 'lbl-dim-y', 'lbl-hole-d', 'lbl-feat-count'].forEach(id => {
+            document.getElementById(id).textContent = document.getElementById(id.replace('lbl-', 'inp-')).value;
+          });
+
+          const archLabel = AppState.params.arch === 'shaft' ? 'Albero' : AppState.params.arch === 'bushing' ? 'Bussola' : 'Flangia';
+          document.getElementById('detected-arch-badge').textContent = archLabel;
+          document.getElementById('views-count-badge').textContent = `${result.views.length} viste rilevate`;
+          document.getElementById('summary-views-list').textContent = result.views.map(v => v.label).join(', ') || 'Nessuna vista chiara';
+          document.getElementById('summary-holes-info').textContent = result.holes.length > 0 ? `${result.holes.length} fori/cerchi rilevati (Ø ~${AppState.params.holeD} mm)` : `Foro stimato Ø ${AppState.params.holeD} mm`;
+          document.getElementById('summary-profile-info').textContent = `${img.naturalWidth}×${img.naturalHeight} px → Analisi: ${result.canvasW}×${result.canvasH}`;
+          document.getElementById('vision-explanation-text').textContent = result.explanation;
+
+          document.getElementById('empty-2d-placeholder').classList.add('hidden');
+          document.getElementById('analyzed-2d-wrap').classList.remove('hidden');
+          document.getElementById('extracted-params-box').classList.remove('opacity-50', 'pointer-events-none');
+          document.getElementById('btn-update-solid-3d').disabled = false;
+
+          renderVisionOverlay();
+          showToast(`Analisi OpenCV completata! Verifica i parametri e premi "Aggiorna Solido 3D".`, '✅');
+        };
+        img.src = dataUrl;
+      }, 100);
+    }
+
+    // --- GENERAZIONE SOLIDO 3D PARAMETRICA ---
+    function buildReconstructedSolidSpec() {
+      const arch = AppState.params.arch;
+      const w = AppState.params.dimX;
+      const h = AppState.params.dimY;
+      const holeR = Math.max(3, AppState.params.holeD * 0.5);
+      const feat = AppState.params.featCount;
+
+      if (arch === 'shaft') {
+        const boxes = [{ id: 'shaft_main', type: 'cylinderRotZ', partGroup: 'shaft', x: 0, y: 0, z: 0, rTop: h * 0.3, rBot: h * 0.3, h: w, segs: 36 }];
+        for (let i = 0; i < Math.min(feat, 3); i++) {
+          const offsetX = feat === 1 ? 0 : -w * 0.3 + (i * (w * 0.6) / (feat - 1));
+          boxes.push({ id: 'ring_' + i, type: 'cylinderRotZ', partGroup: 'ring', x: offsetX, y: 0, z: 0, rTop: h * 0.42, rBot: h * 0.42, h: Math.max(6, w * 0.12), segs: 36 });
+        }
+        return { name: 'Albero', letter: AppState.params.letter, boxes, holes: [{ id: 'bore', axis: 'x', x: 0, y: 0, z: 0, r: Math.min(holeR, h * 0.22), len: w * 0.9, segs: 24 }] };
+      }
+
+      if (arch === 'bushing') {
+        return {
+          name: 'Bussola', letter: AppState.params.letter,
+          boxes: [
+            { id: 'bush_low', type: 'cylinder', partGroup: 'body', x: 0, y: -h * 0.2, z: 0, rTop: w * 0.4, rBot: w * 0.4, h: h * 0.6, segs: 36 },
+            { id: 'bush_top', type: 'cylinder', partGroup: 'top', x: 0, y: h * 0.25, z: 0, rTop: w * 0.28, rBot: w * 0.28, h: h * 0.5, segs: 36 }
+          ],
+          holes: [
+            { id: 'axial', axis: 'y', x: 0, y: 0, z: 0, r: Math.min(holeR, w * 0.22), len: h * 1.2, segs: 28 },
+            ...(feat >= 2 ? [{ id: 'cross', axis: 'z', x: 0, y: h * 0.25, z: 0, r: Math.min(holeR * 0.6, w * 0.15), len: w * 0.8, segs: 24 }] : [])
+          ]
+        };
+      }
+
+      // Flangia (default)
+      const holes = [{ id: 'center', axis: 'y', x: 0, y: 0, z: 0, r: Math.min(holeR, w * 0.25), len: h * 1.3, segs: 32 }];
+      if (feat >= 2) {
+        holes.push({ id: 'left', axis: 'y', x: -w * 0.35, y: -h * 0.25, z: 0, r: Math.min(holeR * 0.4, 7), len: h * 0.6, segs: 20 });
+        holes.push({ id: 'right', axis: 'y', x: w * 0.35, y: -h * 0.25, z: 0, r: Math.min(holeR * 0.4, 7), len: h * 0.6, segs: 20 });
+      }
+      return {
+        name: 'Flangia', letter: AppState.params.letter,
+        boxes: [
+          { id: 'base', type: 'solid', partGroup: 'flange', x: 0, y: -h * 0.25, z: 0, w: w, h: h * 0.3, d: w * 0.65 },
+          { id: 'boss', type: 'cylinder', partGroup: 'boss', x: 0, y: h * 0.1, z: 0, rTop: w * 0.26, rBot: w * 0.26, h: h * 0.55, segs: 36 }
+        ],
+        holes
+      };
+    }
+
+    // --- LOGICA SEZIONE 2D (Invariata ma ottimizzata) ---
+    function isPointInsideHole(pt, hole) {
+      const halfLen = hole.len * 0.5;
+      if (hole.axis === 'y' && Math.abs(pt.y - hole.y) <= halfLen + 0.2) return (pt.x - hole.x)**2 + (pt.z - hole.z)**2 <= hole.r**2;
+      if (hole.axis === 'x' && Math.abs(pt.x - hole.x) <= halfLen + 0.2) return (pt.y - hole.y)**2 + (pt.z - hole.z)**2 <= hole.r**2;
+      if (hole.axis === 'z' && Math.abs(pt.z - hole.z) <= halfLen + 0.2) return (pt.x - hole.x)**2 + (pt.y - hole.y)**2 <= hole.r**2;
+      return false;
+    }
+
+    function isPointInsideSolid(pt, spec) {
+      for (const h of spec.holes) if (isPointInsideHole(pt, h)) return false;
+      for (const b of spec.boxes) {
+        if (b.type === 'solid' && Math.abs(pt.x - b.x) <= b.w * 0.5 && Math.abs(pt.y - b.y) <= b.h * 0.5 && Math.abs(pt.z - b.z) <= b.d * 0.5) return b.partGroup;
+        if (b.type === 'cylinder') {
+          const dy = pt.y - b.y;
+          if (Math.abs(dy) <= b.h * 0.5) {
+            const t = (dy + b.h * 0.5) / b.h;
+            const r = b.rBot + (b.rTop - b.rBot) * t;
+            if ((pt.x - b.x)**2 + (pt.z - b.z)**2 <= r**2) return b.partGroup;
+          }
+        }
+        if (b.type === 'cylinderRotZ') {
+          const dx = pt.x - b.x;
+          if (Math.abs(dx) <= b.h * 0.5) {
+            const t = (dx + b.h * 0.5) / b.h;
+            const r = b.rBot + (b.rTop - b.rBot) * t;
+            if ((pt.y - b.y)**2 + (pt.z - b.z)**2 <= r**2) return b.partGroup;
+          }
+        }
+      }
+      return null;
+    }
+
+    function computeSectionData(spec) {
+      const euler = new THREE.Euler(AppState.plane.pitch, AppState.plane.yaw, AppState.plane.roll, 'YXZ');
+      const planeMat = new THREE.Matrix4().makeRotationFromEuler(euler);
+      const uAxis = new THREE.Vector3(1, 0, 0).applyMatrix4(planeMat).normalize();
+      const vAxis = new THREE.Vector3(0, 1, 0).applyMatrix4(planeMat).normalize();
+      const nAxis = new THREE.Vector3(0, 0, 1).applyMatrix4(planeMat).normalize();
+      const origin = AppState.plane.pos.clone();
+      const range = 56, step = 1.6;
+      const cutCells = [], holeOutlinePts = [], visibleBehindCells = [];
+      let holeSkippedCount = 0;
+
+      for (let u = -range; u <= range; u += step) {
+        for (let v = -range; v <= range; v += step) {
+          const pt = new THREE.Vector3().copy(origin).addScaledVector(uAxis, u).addScaledVector(vAxis, v);
+          const group = isPointInsideSolid(pt, spec);
+          if (group) {
+            cutCells.push({ u, v, size: step, group });
+          } else {
+            let inHole = false;
+            for (const h of spec.holes) { if (isPointInsideHole(pt, h)) { inHole = true; break; } }
+            if (inHole) {
+              holeSkippedCount++;
+              if (holeSkippedCount % 3 === 0) holeOutlinePts.push({ u, v });
+            }
+            if (AppState.showUnsectioned) {
+              for (let d = 4; d <= 26; d += 5.5) {
+                const behindPt = new THREE.Vector3().copy(pt).addScaledVector(nAxis, d);
+                if (isPointInsideSolid(behindPt, spec)) {
+                  visibleBehindCells.push({ u, v, size: step, depth: d, group: 'behind' });
+                  break;
+                }
+              }
+            }
+          }
+        }
+      }
+      return { cutCells, visibleBehindCells, holeOutlinePts, holeSkippedCount };
+    }
+
+    function renderSection2D(spec, secData) {
+      const canvas = document.getElementById('section-canvas');
+      if (!canvas) return;
+      const dpr = window.devicePixelRatio || 1;
+      const rect = canvas.getBoundingClientRect();
+      const w = Math.max(300, rect.width || 600);
+      const h = Math.max(360, rect.height || 420);
+      if (canvas.width !== Math.floor(w * dpr) || canvas.height !== Math.floor(h * dpr)) {
+        canvas.width = Math.floor(w * dpr); canvas.height = Math.floor(h * dpr);
+      }
+      const ctx = canvas.getContext('2d');
+      ctx.save(); ctx.scale(dpr, dpr); ctx.clearRect(0, 0, w, h);
+
+      const letter = AppState.params.letter || 'A';
+      document.getElementById('section-heading-badge').textContent = `SEZIONE ${letter}-${letter}`;
+      ctx.fillStyle = '#0f172a'; ctx.font = '800 14px "JetBrains Mono", monospace'; ctx.textAlign = 'center';
+      ctx.fillText(`SEZIONE ${letter}-${letter}`, w * 0.5, 24);
+      ctx.font = '500 11px Inter, sans-serif'; ctx.fillStyle = '#64748b';
+      ctx.fillText('Rappresentazione normalizzata UNI EN ISO 128 • Tratteggio continuo a 45°', w * 0.5, 40);
+
+      const cx = w * 0.5, cy = h * 0.54, scale = Math.min(w, h) / 132;
+
+      if (AppState.showAxes) {
+        ctx.save(); ctx.strokeStyle = '#94a3b8'; ctx.lineWidth = 1; ctx.setLineDash([12, 4, 2, 4]);
+        ctx.beginPath(); ctx.moveTo(cx, 52); ctx.lineTo(cx, h - 28); ctx.moveTo(32, cy); ctx.lineTo(w - 32, cy); ctx.stroke(); ctx.restore();
+      }
+
+      if (AppState.showUnsectioned && secData.visibleBehindCells.length > 0) {
+        ctx.save(); ctx.fillStyle = 'rgba(241, 245, 249, 0.72)';
+        for (const vc of secData.visibleBehindCells) {
+          ctx.fillRect(cx + vc.u * scale - vc.size * scale * 0.5, cy - vc.v * scale - vc.size * scale * 0.5, vc.size * scale * 1.04, vc.size * scale * 1.04);
+        }
+        ctx.strokeStyle = '#475569'; ctx.lineWidth = 1.0;
+        const behindSet = new Set(secData.visibleBehindCells.map(v => `${Math.round(v.u * 10)}_${Math.round(v.v * 10)}`));
+        for (const vc of secData.visibleBehindCells) {
+          const px = cx + vc.u * scale, py = cy - vc.v * scale, ps = vc.size * scale;
+          const ku = Math.round(vc.u * 10), kv = Math.round(vc.v * 10), ds = Math.round(vc.size * 10);
+          ctx.beginPath();
+          if (!behindSet.has(`${ku}_${kv + ds}`)) { ctx.moveTo(px - ps * 0.5, py - ps * 0.5); ctx.lineTo(px + ps * 0.5, py - ps * 0.5); }
+          if (!behindSet.has(`${ku}_${kv - ds}`)) { ctx.moveTo(px - ps * 0.5, py + ps * 0.5); ctx.lineTo(px + ps * 0.5, py + ps * 0.5); }
+          if (!behindSet.has(`${ku - ds}_${kv}`)) { ctx.moveTo(px - ps * 0.5, py - ps * 0.5); ctx.lineTo(px - ps * 0.5, py + ps * 0.5); }
+          if (!behindSet.has(`${ku + ds}_${kv}`)) { ctx.moveTo(px + ps * 0.5, py - ps * 0.5); ctx.lineTo(px + ps * 0.5, py + ps * 0.5); }
+          ctx.stroke();
+        }
+        ctx.restore();
+      }
+
+      const cellsToHatch = [...secData.cutCells];
+      if (AppState.wrongNormSim) {
+        for (const hp of secData.holeOutlinePts) cellsToHatch.push({ u: hp.u, v: hp.v, size: 1.8, group: 'wrong_hole' });
+      }
+
+      if (cellsToHatch.length > 0) {
+        ctx.save(); ctx.beginPath();
+        for (const c of cellsToHatch) {
+          ctx.rect(cx + c.u * scale - c.size * scale * 0.525, cy - c.v * scale - c.size * scale * 0.525, c.size * scale * 1.05, c.size * scale * 1.05);
+        }
+        ctx.fillStyle = '#ffffff'; ctx.fill(); ctx.clip();
+        let minX = Infinity, minY = Infinity, maxX = -Infinity, maxY = -Infinity;
+        for (const c of cellsToHatch) {
+          const px = cx + c.u * scale, py = cy - c.v * scale, ps = c.size * scale;
+          if (px - ps < minX) minX = px - ps; if (py - ps < minY) minY = py - ps;
+          if (px + ps > maxX) maxX = px + ps; if (py + ps > maxY) maxY = py + ps;
+        }
+        const spacing = 5.5;
+        ctx.strokeStyle = AppState.wrongNormSim ? '#dc2626' : '#0f172a'; ctx.lineWidth = 1.15; ctx.beginPath();
+        const span = (maxX - minX) + (maxY - minY) + spacing * 4;
+        for (let d = -span; d <= span; d += spacing) {
+          ctx.moveTo(minX + d, maxY + 4); ctx.lineTo(minX + d - (maxY - minY) - 8, minY - 4);
+        }
+        ctx.stroke(); ctx.restore();
+      }
+
+      ctx.save(); ctx.strokeStyle = '#0f172a'; ctx.lineWidth = 2.0; ctx.lineCap = 'square';
+      const cutSet = new Set(secData.cutCells.map(o => `${Math.round(o.u * 10)}_${Math.round(o.v * 10)}`));
+      const stepKey = Math.round(1.6 * 10);
+      for (const c of secData.cutCells) {
+        const px = cx + c.u * scale, py = cy - c.v * scale, ps = c.size * scale;
+        const ku = Math.round(c.u * 10), kv = Math.round(c.v * 10);
+        ctx.beginPath();
+        if (!cutSet.has(`${ku}_${kv + stepKey}`)) { ctx.moveTo(px - ps * 0.5, py - ps * 0.5); ctx.lineTo(px + ps * 0.5, py - ps * 0.5); }
+        if (!cutSet.has(`${ku}_${kv - stepKey}`)) { ctx.moveTo(px - ps * 0.5, py + ps * 0.5); ctx.lineTo(px + ps * 0.5, py + ps * 0.5); }
+        if (!cutSet.has(`${ku - stepKey}_${kv}`)) { ctx.moveTo(px - ps * 0.5, py - ps * 0.5); ctx.lineTo(px - ps * 0.5, py + ps * 0.5); }
+        if (!cutSet.has(`${ku + stepKey}_${kv}`)) { ctx.moveTo(px + ps * 0.5, py - ps * 0.5); ctx.lineTo(px + ps * 0.5, py + ps * 0.5); }
+        ctx.stroke();
+      }
+      ctx.restore();
+
+      if (AppState.showTrace) {
+        const traceY = h - 26;
+        ctx.save(); ctx.strokeStyle = '#1d4ed8'; ctx.fillStyle = '#1d4ed8'; ctx.lineWidth = 2; ctx.setLineDash([14, 4, 3, 4]);
+        ctx.beginPath(); ctx.moveTo(42, traceY); ctx.lineTo(w - 42, traceY); ctx.stroke(); ctx.setLineDash([]);
+        const drawMarker = (xPos) => {
+          ctx.beginPath(); ctx.moveTo(xPos, traceY); ctx.lineTo(xPos, traceY - 14);
+          ctx.moveTo(xPos, traceY - 16); ctx.lineTo(xPos - 4, traceY - 9); ctx.lineTo(xPos + 4, traceY - 9); ctx.closePath(); ctx.fill();
+          ctx.font = 'bold 11px "JetBrains Mono", monospace'; ctx.fillText(letter, xPos, traceY - 20);
+        };
+        drawMarker(42); drawMarker(w - 42); ctx.restore();
+      }
+      ctx.restore();
+      updateNormativeCard(secData);
+    }
+
+    function updateNormativeCard(secData) {
+      const icon = document.getElementById('norm-feedback-icon');
+      const title = document.getElementById('norm-feedback-title');
+      const text = document.getElementById('norm-feedback-text');
+      const stats = document.getElementById('norm-stats-line');
+      const pill = document.getElementById('audit-status-pill');
+      const note = document.getElementById('audit-dynamic-note');
+
+      stats.textContent = `Elementi tagliati: ${secData.cutCells.length} • Fori preservati: ${secData.holeSkippedCount} • Parti in vista: ${secData.visibleBehindCells.length}`;
+
+      if (AppState.wrongNormSim) {
+        icon.textContent = '❌'; title.textContent = 'Errore Normativo Simulato ("NO")';
+        text.textContent = 'Hai attivato il tratteggio sopra i fori: nella norma UNI EN ISO 128 i fori e le cavità vuote non si tratteggiano mai.';
+        pill.className = 'mono text-[10px] font-bold px-2 py-0.5 rounded-full bg-rose-600 text-white'; pill.textContent = 'ERRORE NO';
+        note.textContent = 'Simulazione errore attiva: i fori appaiono erroneamente campiti.';
+        return;
+      }
+
+      pill.className = 'mono text-[10px] font-bold px-2 py-0.5 rounded-full bg-emerald-600 text-white'; pill.textContent = 'ISO 128 OK';
+      note.textContent = `Verifica attiva: tratteggio continuo a 45° su ${secData.cutCells.length} celle tagliate, ${secData.holeSkippedCount} celle di foro non campite.`;
+
+      if (secData.cutCells.length === 0) {
+        icon.textContent = '🔎'; title.textContent = 'Il piano non interseca il solido';
+        text.textContent = 'Torna alla scheda "2. Solido 3D & Piano di Sezione" e trasla o ruota il piano sul pezzo.';
+      } else {
+        icon.textContent = '✅'; title.textContent = 'Sezione Conforme alle Norme Tecniche';
+        text.textContent = 'Campitura continua a 45° sulle parti tagliate, fori lasciati liberi e parti non sezionate dietro il piano rappresentate in vista.';
+      }
+    }
+
+    // --- THREE.JS SETUP ---
+    let scene, camera, renderer, solidGroup, sectionPlaneGroup, clipPlane;
+    let isDraggingCamera = false, prevPointer = { x: 0, y: 0 };
+    let cameraSpherical = { radius: 135, theta: 0.72, phi: 1.05 };
+
+    function initThreeViewport() {
+      const canvas = document.getElementById('three-viewport');
+      scene = new THREE.Scene(); scene.background = new THREE.Color('#eef2f6');
+      const rect = canvas.getBoundingClientRect();
+      const width = Math.max(300, rect.width || 560), height = Math.max(320, rect.height || 420);
+      camera = new THREE.PerspectiveCamera(42, width / height, 0.5, 1000);
+      updateCameraPosition();
+      renderer = new THREE.WebGLRenderer({ canvas, antialias: true, localClippingEnabled: true });
+      renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
+      renderer.setSize(width, height, false);
+
+      scene.add(new THREE.AmbientLight(0xffffff, 0.72));
+      const dirLight1 = new THREE.DirectionalLight(0xffffff, 0.75); dirLight1.position.set(70, 110, 85); scene.add(dirLight1);
+      const dirLight2 = new THREE.DirectionalLight(0x93c5fd, 0.35); dirLight2.position.set(-80, -40, -60); scene.add(dirLight2);
+
+      const grid = new THREE.GridHelper(130, 13, 0x94a3b8, 0xcbd5e1); grid.position.y = -32; scene.add(grid);
+      const axesHelper = new THREE.AxesHelper(24); axesHelper.position.set(-48, -31, -35); scene.add(axesHelper);
+
+      solidGroup = new THREE.Group(); scene.add(solidGroup);
+      clipPlane = new THREE.Plane(new THREE.Vector3(0, 0, 1), 0);
+
+      sectionPlaneGroup = new THREE.Group();
+      const planeGeo = new THREE.PlaneGeometry(78, 78);
+      const planeMat = new THREE.MeshBasicMaterial({ color: 0x2563eb, transparent: true, opacity: 0.16, side: THREE.DoubleSide, depthWrite: false });
+      sectionPlaneGroup.add(new THREE.Mesh(planeGeo, planeMat));
+      sectionPlaneGroup.add(new THREE.LineSegments(new THREE.EdgesGeometry(planeGeo), new THREE.LineBasicMaterial({ color: 0x1d4ed8 })));
+      sectionPlaneGroup.add(new THREE.ArrowHelper(new THREE.Vector3(0, 0, 1), new THREE.Vector3(0, 0, 0), 22, 0x0f766e, 6, 4));
+      scene.add(sectionPlaneGroup);
+
+      canvas.addEventListener('pointerdown', (e) => { isDraggingCamera = true; prevPointer = { x: e.clientX, y: e.clientY }; });
+      window.addEventListener('pointermove', (e) => {
+        if (!isDraggingCamera) return;
+        const dx = e.clientX - prevPointer.x, dy = e.clientY - prevPointer.y;
+        prevPointer = { x: e.clientX, y: e.clientY };
+        cameraSpherical.theta -= dx * 0.008;
+        cameraSpherical.phi = THREE.MathUtils.clamp(cameraSpherical.phi - dy * 0.008, 0.2, Math.PI - 0.2);
+        updateCameraPosition();
+      });
+      window.addEventListener('pointerup', () => { isDraggingCamera = false; });
+      canvas.addEventListener('wheel', (e) => {
+        e.preventDefault();
+        cameraSpherical.radius = THREE.MathUtils.clamp(cameraSpherical.radius + e.deltaY * 0.08, 55, 240);
+        updateCameraPosition();
+      }, { passive: false });
+
+      window.addEventListener('resize', handleResize);
+    }
+
+    function updateCameraPosition() {
+      const r = cameraSpherical.radius, phi = cameraSpherical.phi, theta = cameraSpherical.theta;
+      camera.position.set(r * Math.sin(phi) * Math.sin(theta), r * Math.cos(phi), r * Math.sin(phi) * Math.cos(theta));
+      camera.lookAt(0, 0, 0);
+    }
+
+    function handleResize() {
+      const canvas = document.getElementById('three-viewport');
+      if (canvas && renderer && camera && AppState.activeTab === 'tab-2') {
+        const rect = canvas.getBoundingClientRect();
+        camera.aspect = Math.max(300, rect.width || 560) / Math.max(320, rect.height || 420);
+        camera.updateProjectionMatrix();
+        renderer.setSize(Math.max(300, rect.width || 560), Math.max(320, rect.height || 420), false);
+      }
+      if (AppState.activeTab === 'tab-3' && AppState.solidGenerated) refreshSection2D();
+    }
+
+    function rebuild3DSolidMesh(spec) {
+      while (solidGroup.children.length > 0) {
+        const child = solidGroup.children[0];
+        if (child.geometry) child.geometry.dispose();
+        if (child.material) child.material.dispose();
+        solidGroup.remove(child);
+      }
+      if (!AppState.solidGenerated || !spec) return;
+
+      const activeClips = AppState.viewMode === 'full' ? [] : [clipPlane];
+      const baseMat = new THREE.MeshStandardMaterial({ color: 0x64748b, roughness: 0.42, metalness: 0.25, clippingPlanes: activeClips, clipShadows: true, side: THREE.DoubleSide });
+      const accentMat = new THREE.MeshStandardMaterial({ color: 0x3b82f6, roughness: 0.38, metalness: 0.2, clippingPlanes: activeClips, clipShadows: true, side: THREE.DoubleSide });
+
+      for (const b of spec.boxes) {
+        let geo;
+        if (b.type === 'solid') geo = new THREE.BoxGeometry(b.w, b.h, b.d);
+        else if (b.type === 'cylinder') geo = new THREE.CylinderGeometry(b.rTop, b.rBot, b.h, b.segs || 32);
+        else if (b.type === 'cylinderRotZ') { geo = new THREE.CylinderGeometry(b.rTop, b.rBot, b.h, b.segs || 32); geo.rotateZ(Math.PI * 0.5); }
+        const isAccent = b.partGroup !== 'flange' && b.partGroup !== 'shaft' && b.partGroup !== 'body';
+        const mesh = new THREE.Mesh(geo, isAccent ? accentMat : baseMat);
+        mesh.position.set(b.x, b.y, b.z); solidGroup.add(mesh);
+        const wire = new THREE.LineSegments(new THREE.EdgesGeometry(geo), new THREE.LineBasicMaterial({ color: 0x1e293b, transparent: true, opacity: 0.35 }));
+        wire.position.copy(mesh.position); solidGroup.add(wire);
+      }
+
+      const holeMat = new THREE.MeshStandardMaterial({ color: 0x0f172a, roughness: 0.8, metalness: 0.1, transparent: true, opacity: 0.22, clippingPlanes: activeClips });
+      for (const h of spec.holes) {
+        const hGeo = new THREE.CylinderGeometry(h.r, h.r, h.len, h.segs || 24);
+        if (h.axis === 'x') hGeo.rotateZ(Math.PI * 0.5);
+        if (h.axis === 'z') hGeo.rotateX(Math.PI * 0.5);
+        const hMesh = new THREE.Mesh(hGeo, holeMat);
+        hMesh.position.set(h.x, h.y, h.z); solidGroup.add(hMesh);
+      }
+    }
+
+    function syncSectionPlaneTransform(updateNumericInputs = true) {
+      const euler = new THREE.Euler(AppState.plane.pitch, AppState.plane.yaw, AppState.plane.roll, 'YXZ');
+      sectionPlaneGroup.position.copy(AppState.plane.pos);
+      sectionPlaneGroup.quaternion.setFromEuler(euler);
+      const normal = new THREE.Vector3(0, 0, 1).applyEuler(euler).normalize();
+      clipPlane.setFromNormalAndCoplanarPoint(normal.clone().negate(), AppState.plane.pos);
+
+      const degYaw = Math.round(THREE.MathUtils.radToDeg(AppState.plane.yaw));
+      const degPitch = Math.round(THREE.MathUtils.radToDeg(AppState.plane.pitch));
+      const degRoll = Math.round(THREE.MathUtils.radToDeg(AppState.plane.roll));
+
+      document.getElementById('hud-pos-x').textContent = AppState.plane.pos.x.toFixed(1);
+      document.getElementById('hud-pos-y').textContent = AppState.plane.pos.y.toFixed(1);
+      document.getElementById('hud-pos-z').textContent = AppState.plane.pos.z.toFixed(1);
+      document.getElementById('hud-rot-yaw').textContent = degYaw + '°';
+      document.getElementById('hud-rot-pitch').textContent = degPitch + '°';
+      document.getElementById('hud-rot-roll').textContent = degRoll + '°';
+      document.getElementById('tab2-section-pill').textContent = `PIANO ${AppState.params.letter || 'A'}-${AppState.params.letter || 'A'}`;
+
+      if (updateNumericInputs) {
+        const setIfNotFocused = (id, val) => { const el = document.getElementById(id); if (el && document.activeElement !== el) el.value = val; };
+        setIfNotFocused('num-pos-x', AppState.plane.pos.x.toFixed(1));
+        setIfNotFocused('num-pos-y', AppState.plane.pos.y.toFixed(1));
+        setIfNotFocused('num-pos-z', AppState.plane.pos.z.toFixed(1));
+        setIfNotFocused('num-rot-yaw', String(degYaw));
+        setIfNotFocused('num-rot-pitch', String(degPitch));
+        setIfNotFocused('num-rot-roll', String(degRoll));
+      }
+    }
+
+    function refreshSection2D() {
+      if (!AppState.solidGenerated) { document.getElementById('empty-section-overlay').classList.remove('hidden'); return; }
+      document.getElementById('empty-section-overlay').classList.add('hidden');
+      const spec = buildReconstructedSolidSpec();
+      renderSection2D(spec, computeSectionData(spec));
+    }
+
+    function updateSolidFrom2D() {
+      if (!AppState.hasUploaded2D) { showToast('Carica prima un disegno 2D.', '⚠️'); return; }
+      AppState.params.arch = document.getElementById('param-arch').value;
+      AppState.params.letter = document.getElementById('param-letter').value;
+      AppState.params.dimX = Number(document.getElementById('inp-dim-x').value);
+      AppState.params.dimY = Number(document.getElementById('inp-dim-y').value);
+      AppState.params.holeD = Number(document.getElementById('inp-hole-d').value);
+      AppState.params.featCount = Number(document.getElementById('inp-feat-count').value);
+
+      AppState.solidGenerated = true;
+      document.getElementById('empty-3d-overlay').classList.add('hidden');
+      const badge = document.getElementById('solid-status-badge');
+      badge.className = 'px-3 py-1.5 rounded-xl text-xs font-bold bg-emerald-500/20 text-emerald-200 border border-emerald-400/30';
+      badge.textContent = `Solido 3D attivo (${AppState.imageName || 'Disegno 2D'})`;
+
+      syncSectionPlaneTransform(true);
+      rebuild3DSolidMesh(buildReconstructedSolidSpec());
+      refreshSection2D();
+      showToast('Solido 3D aggiornato! Passa alla scheda "2. Solido 3D & Piano".', '🧊');
+    }
+
+    function clear2DState() {
+      AppState.hasUploaded2D = false; AppState.solidGenerated = false; AppState.imageUrl = null; AppState.imageName = '';
+      document.getElementById('empty-2d-placeholder').classList.remove('hidden');
+      document.getElementById('analyzed-2d-wrap').classList.add('hidden');
+      document.getElementById('extracted-params-box').classList.add('opacity-50', 'pointer-events-none');
+      document.getElementById('btn-update-solid-3d').disabled = true;
+      document.getElementById('empty-3d-overlay').classList.remove('hidden');
+      document.getElementById('empty-section-overlay').classList.remove('hidden');
+      const badge = document.getElementById('solid-status-badge');
+      badge.className = 'px-3 py-1.5 rounded-xl text-xs font-bold bg-amber-500/20 text-amber-200 border border-amber-400/30';
+      badge.textContent = 'Solido 3D: in attesa di disegno 2D';
+      rebuild3DSolidMesh(null);
+      showToast('Area di lavoro svuotata.', '🧹');
+    }
+
+    // --- JOYPAD & INPUT ---
+    function setupVirtualJoystick(baseId, knobId, onMove) {
+      const base = document.getElementById(baseId), knob = document.getElementById(knobId);
+      if (!base || !knob) return;
+      let activePointerId = null; const maxRadius = 35;
+      const updateKnob = (clientX, clientY) => {
+        const rect = base.getBoundingClientRect();
+        let dx = clientX - (rect.left + rect.width * 0.5), dy = clientY - (rect.top + rect.height * 0.5);
+        const dist = Math.hypot(dx, dy);
+        if (dist > maxRadius) { dx = (dx / dist) * maxRadius; dy = (dy / dist) * maxRadius; }
+        knob.style.transform = `translate(${dx.toFixed(1)}px, ${dy.toFixed(1)}px)`;
+        onMove(dx / maxRadius, -dy / maxRadius);
+      };
+      const resetKnob = () => { activePointerId = null; knob.style.transform = 'translate(0px, 0px)'; onMove(0, 0); };
+      base.addEventListener('pointerdown', (e) => { e.preventDefault(); activePointerId = e.pointerId; base.setPointerCapture(e.pointerId); updateKnob(e.clientX, e.clientY); });
+      base.addEventListener('pointermove', (e) => { if (e.pointerId === activePointerId) updateKnob(e.clientX, e.clientY); });
+      base.addEventListener('pointerup', (e) => { if (e.pointerId === activePointerId) resetKnob(); });
+      base.addEventListener('pointercancel', (e) => { if (e.pointerId === activePointerId) resetKnob(); });
+    }
+
+    function pollGamepadAndKeys(dt) {
+      if (!AppState.solidGenerated) return;
+      let moved = false; const transSpeed = 36 * dt, rotSpeed = 1.35 * dt;
+      let sx = AppState.virtualJoy.tx, sy = AppState.virtualJoy.ty, rx = AppState.virtualJoy.rx, ry = AppState.virtualJoy.ry, rollInput = 0;
+
+      if (AppState.keys.has('ArrowLeft') || AppState.keys.has('KeyA')) sx -= 1;
+      if (AppState.keys.has('ArrowRight') || AppState.keys.has('KeyD')) sx += 1;
+      if (AppState.keys.has('ArrowUp') || AppState.keys.has('KeyW')) sy += 1;
+      if (AppState.keys.has('ArrowDown') || AppState.keys.has('KeyS')) sy -= 1;
+      if (AppState.keys.has('KeyQ')) rx -= 1;
+      if (AppState.keys.has('KeyE')) rx += 1;
+      if (AppState.keys.has('KeyZ')) ry += 1;
+      if (AppState.keys.has('KeyX')) ry -= 1;
+
+      if (Math.abs(sx) > 0.01 || Math.abs(sy) > 0.01 || Math.abs(rx) > 0.01 || Math.abs(ry) > 0.01 || Math.abs(rollInput) > 0.01) {
+        AppState.plane.pos.x = THREE.MathUtils.clamp(AppState.plane.pos.x + sx * transSpeed, -42, 42);
+        AppState.plane.pos.z = THREE.MathUtils.clamp(AppState.plane.pos.z - sy * transSpeed, -42, 42);
+        AppState.plane.yaw = THREE.MathUtils.clamp(AppState.plane.yaw + rx * rotSpeed, -Math.PI * 0.75, Math.PI * 0.75);
+        AppState.plane.pitch = THREE.MathUtils.clamp(AppState.plane.pitch - ry * rotSpeed, -1.1, 1.1);
+        AppState.plane.roll = THREE.MathUtils.clamp(AppState.plane.roll + rollInput * rotSpeed, -1.2, 1.2);
+        moved = true;
+      }
+      if (moved) { syncSectionPlaneTransform(true); refreshSection2D(); }
+    }
+
+    function bindEvents() {
+      document.querySelectorAll('.tab-btn').forEach((btn) => btn.addEventListener('click', () => switchTab(btn.dataset.tab)));
+      document.getElementById('btn-go-tab1-from-3d').addEventListener('click', () => switchTab('tab-1'));
+      document.getElementById('btn-go-tab3-from-2').addEventListener('click', () => switchTab('tab-3'));
+
+      const dropzone = document.getElementById('dropzone-2d'), fileInp = document.getElementById('input-2d-file');
+      dropzone.addEventListener('click', () => fileInp.click());
+      dropzone.addEventListener('dragover', (e) => { e.preventDefault(); dropzone.classList.add('border-blue-600', 'bg-blue-100/60'); });
+      dropzone.addEventListener('dragleave', () => { dropzone.classList.remove('border-blue-600', 'bg-blue-100/60'); });
+      dropzone.addEventListener('drop', (e) => {
+        e.preventDefault(); dropzone.classList.remove('border-blue-600', 'bg-blue-100/60');
+        const f = e.dataTransfer?.files?.[0];
+        if (f && f.type.startsWith('image/')) {
+          const reader = new FileReader();
+          reader.onload = (ev) => handle2DImageLoaded(f.name, ev.target.result);
+          reader.readAsDataURL(f);
+        }
+      });
+      fileInp.addEventListener('change', (e) => {
+        const f = e.target.files?.[0];
+        if (f && f.type.startsWith('image/')) {
+          const reader = new FileReader();
+          reader.onload = (ev) => handle2DImageLoaded(f.name, ev.target.result);
+          reader.readAsDataURL(f);
+        }
+        e.target.value = '';
+      });
+
+      const bindRange = (inpId, lblId, key) => {
+        const inp = document.getElementById(inpId), lbl = document.getElementById(lblId);
+        inp.addEventListener('input', () => { lbl.textContent = inp.value; AppState.params[key] = Number(inp.value); });
+      };
+      bindRange('inp-dim-x', 'lbl-dim-x', 'dimX');
+      bindRange('inp-dim-y', 'lbl-dim-y', 'dimY');
+      bindRange('inp-hole-d', 'lbl-hole-d', 'holeD');
+      bindRange('inp-feat-count', 'lbl-feat-count', 'featCount');
+
+      document.getElementById('param-arch').addEventListener('change', (e) => { AppState.params.arch = e.target.value; });
+      document.getElementById('param-letter').addEventListener('change', (e) => { AppState.params.letter = e.target.value; syncSectionPlaneTransform(false); refreshSection2D(); });
+      document.getElementById('btn-update-solid-3d').addEventListener('click', updateSolidFrom2D);
+      document.getElementById('btn-clear-2d').addEventListener('click', clear2DState);
+
+      document.querySelectorAll('.viewmode-btn').forEach((btn) => {
+        btn.addEventListener('click', () => {
+          AppState.viewMode = btn.dataset.viewmode;
+          document.querySelectorAll('.viewmode-btn').forEach((b) => {
+            b.className = b.dataset.viewmode === AppState.viewMode ? 'viewmode-btn px-2.5 py-1 rounded-lg bg-white text-slate-900 shadow-sm transition cursor-pointer' : 'viewmode-btn px-2.5 py-1 rounded-lg text-slate-600 hover:text-slate-900 transition cursor-pointer';
+          });
+          syncSectionPlaneTransform(false); rebuild3DSolidMesh(buildReconstructedSolidSpec());
+        });
+      });
+
+      document.getElementById('btn-reset-plane').addEventListener('click', () => { AppState.plane.pos.set(0,0,0); AppState.plane.yaw=0; AppState.plane.pitch=0; AppState.plane.roll=0; syncSectionPlaneTransform(true); refreshSection2D(); });
+      document.getElementById('btn-flip-normal').addEventListener('click', () => { AppState.plane.yaw += Math.PI; if (AppState.plane.yaw > Math.PI) AppState.plane.yaw -= Math.PI * 2; syncSectionPlaneTransform(true); refreshSection2D(); });
+      document.getElementById('btn-align-front').addEventListener('click', () => { AppState.plane.yaw=0; AppState.plane.pitch=0; AppState.plane.roll=0; syncSectionPlaneTransform(true); refreshSection2D(); });
+      document.getElementById('btn-align-side').addEventListener('click', () => { AppState.plane.yaw=Math.PI*0.5; AppState.plane.pitch=0; AppState.plane.roll=0; syncSectionPlaneTransform(true); refreshSection2D(); });
+      document.getElementById('btn-step-back').addEventListener('click', () => { AppState.plane.pos.x = THREE.MathUtils.clamp(AppState.plane.pos.x - 5, -42, 42); syncSectionPlaneTransform(true); refreshSection2D(); });
+      document.getElementById('btn-step-fwd').addEventListener('click', () => { AppState.plane.pos.x = THREE.MathUtils.clamp(AppState.plane.pos.x + 5, -42, 42); syncSectionPlaneTransform(true); refreshSection2D(); });
+      document.getElementById('btn-roll-left').addEventListener('click', () => { AppState.plane.roll = THREE.MathUtils.clamp(AppState.plane.roll - THREE.MathUtils.degToRad(15), -1.2, 1.2); syncSectionPlaneTransform(true); refreshSection2D(); });
+      document.getElementById('btn-roll-right').addEventListener('click', () => { AppState.plane.roll = THREE.MathUtils.clamp(AppState.plane.roll + THREE.MathUtils.degToRad(15), -1.2, 1.2); syncSectionPlaneTransform(true); refreshSection2D(); });
+
+      const bindNumInput = (id, applyFn) => {
+        const el = document.getElementById(id);
+        el.addEventListener('input', () => {
+          const val = parseFloat(el.value); if (Number.isNaN(val)) return;
+          applyFn(val); syncSectionPlaneTransform(false); refreshSection2D();
+        });
+      };
+      bindNumInput('num-pos-x', (v) => { AppState.plane.pos.x = THREE.MathUtils.clamp(v, -45, 45); });
+      bindNumInput('num-pos-y', (v) => { AppState.plane.pos.y = THREE.MathUtils.clamp(v, -35, 35); });
+      bindNumInput('num-pos-z', (v) => { AppState.plane.pos.z = THREE.MathUtils.clamp(v, -45, 45); });
+      bindNumInput('num-rot-yaw', (v) => { AppState.plane.yaw = THREE.MathUtils.degToRad(THREE.MathUtils.clamp(v, -135, 135)); });
+      bindNumInput('num-rot-pitch', (v) => { AppState.plane.pitch = THREE.MathUtils.degToRad(THREE.MathUtils.clamp(v, -65, 65)); });
+      bindNumInput('num-rot-roll', (v) => { AppState.plane.roll = THREE.MathUtils.degToRad(THREE.MathUtils.clamp(v, -70, 70)); });
+
+      setupVirtualJoystick('stick-translate', 'knob-translate', (x, y) => { AppState.virtualJoy.tx = x; AppState.virtualJoy.ty = y; });
+      setupVirtualJoystick('stick-rotate', 'knob-rotate', (x, y) => { AppState.virtualJoy.rx = x; AppState.virtualJoy.ry = y; });
+
+      window.addEventListener('keydown', (e) => {
+        if (AppState.activeTab === 'tab-2' && ['ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', 'Space'].includes(e.code)) e.preventDefault();
+        AppState.keys.add(e.code);
+        if (e.code === 'KeyR' && AppState.solidGenerated) {
+          AppState.plane.pos.set(0,0,0); AppState.plane.yaw=0; AppState.plane.pitch=0; AppState.plane.roll=0;
+          syncSectionPlaneTransform(true); refreshSection2D();
+        }
+      });
+      window.addEventListener('keyup', (e) => AppState.keys.delete(e.code));
+
+      document.getElementById('opt-show-trace').addEventListener('change', (e) => { AppState.showTrace = e.target.checked; refreshSection2D(); });
+      document.getElementById('opt-show-axes').addEventListener('change', (e) => { AppState.showAxes = e.target.checked; refreshSection2D(); });
+      document.getElementById('opt-show-unsectioned').addEventListener('change', (e) => { AppState.showUnsectioned = e.target.checked; refreshSection2D(); });
+      document.getElementById('toggle-wrong-norm').addEventListener('change', (e) => { AppState.wrongNormSim = e.target.checked; refreshSection2D(); });
+    }
+
+    let lastTime = performance.now();
+    function animateLoop(now) {
+      requestAnimationFrame(animateLoop);
+      const dt = Math.min(0.05, (now - lastTime) / 1000);
+      lastTime = now;
+      pollGamepadAndKeys(dt);
+      if (AppState.solidGenerated && AppState.activeTab === 'tab-2' && renderer && scene && camera) {
+        renderer.render(scene, camera);
+      }
+    }
+
+    window.addEventListener('load', () => {
+      initThreeViewport();
+      bindEvents();
+      syncSectionPlaneTransform(true);
+      requestAnimationFrame(animateLoop);
+    });
+  </script>
+</body>
+</html>
